@@ -77,7 +77,10 @@ library-management-system/
 
 ---
 
-## 🗄️ Database Setup Instructions (MySQL 8.0)
+## 🗄️ Database Configuration (MySQL 8.0 vs Tested H2 Mode)
+
+> [!IMPORTANT]
+> **Tested Environment Note:** Because local `mysql@localhost:3306` credentials were not configured in this environment, all runtime and automated JUnit/E2E checks verified the application using the built-in persistent **H2 (`MODE=MySQL`)** database engine automatically activated by `DBConnection.java`. The schema and seed SQL scripts for MySQL 8.0 are complete and ready to switch at any time using the steps below.
 
 1. Execute the combined SQL setup script in **MySQL Workbench** or PowerShell:
    ```powershell
