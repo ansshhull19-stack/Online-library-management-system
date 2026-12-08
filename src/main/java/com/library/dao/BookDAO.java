@@ -5,14 +5,17 @@ import com.library.model.Book;
 
 import java.sql.*;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-public class BookDAO {
+public class BookDAO implements GenericDAO<Book> {
 
     private static final Logger LOGGER = Logger.getLogger(BookDAO.class.getName());
 
+    @Override
     public Book findById(int bookId) {
         String sql = "SELECT book_id, isbn, title, author, category, publisher, publication_year, " +
                      "total_copies, available_copies, location_shelf, cover_image_url, description, created_at " +
@@ -47,6 +50,26 @@ public class BookDAO {
             LOGGER.log(Level.SEVERE, "Error finding book by ISBN: " + isbn, e);
         }
         return null;
+    }
+
+    @Override
+    public List<Book> findAll() {
+        return getAllBooks();
+    }
+
+    @Override
+    public boolean save(Book book) {
+        return addBook(book);
+    }
+
+    @Override
+    public boolean update(Book book) {
+        return updateBook(book);
+    }
+
+    @Override
+    public boolean delete(int bookId) {
+        return deleteBook(bookId);
     }
 
     public List<Book> getAllBooks() {
@@ -86,6 +109,10 @@ public class BookDAO {
     }
 
     public List<Book> searchBooks(String query, String category, Boolean availableOnly, int offset, int limit) {
+        return searchBooks(query, category, availableOnly, "title", offset, limit);
+    }
+
+    public List<Book> searchBooks(String query, String category, Boolean availableOnly, String sortBy, int offset, int limit) {
         List<Book> list = new ArrayList<>();
         StringBuilder sql = new StringBuilder(
                 "SELECT book_id, isbn, title, author, category, publisher, publication_year, " +
@@ -95,8 +122,9 @@ public class BookDAO {
         List<Object> params = new ArrayList<>();
 
         if (query != null && !query.trim().isEmpty()) {
-            sql.append("AND (title LIKE ? OR author LIKE ? OR isbn LIKE ?) ");
+            sql.append("AND (LOWER(title) LIKE LOWER(?) OR LOWER(author) LIKE LOWER(?) OR LOWER(isbn) LIKE LOWER(?) OR LOWER(category) LIKE LOWER(?)) ");
             String wildcard = "%" + query.trim() + "%";
+            params.add(wildcard);
             params.add(wildcard);
             params.add(wildcard);
             params.add(wildcard);
@@ -111,7 +139,16 @@ public class BookDAO {
             sql.append("AND available_copies > 0 ");
         }
 
-        sql.append("ORDER BY title ASC LIMIT ? OFFSET ?");
+        String orderClause = "title ASC";
+        if ("newest".equalsIgnoreCase(sortBy)) {
+            orderClause = "publication_year DESC, title ASC";
+        } else if ("available".equalsIgnoreCase(sortBy)) {
+            orderClause = "available_copies DESC, title ASC";
+        } else if ("author".equalsIgnoreCase(sortBy)) {
+            orderClause = "author ASC, title ASC";
+        }
+
+        sql.append("ORDER BY ").append(orderClause).append(" LIMIT ? OFFSET ?");
         params.add(limit > 0 ? limit : 12);
         params.add(Math.max(offset, 0));
 
@@ -136,8 +173,9 @@ public class BookDAO {
         List<Object> params = new ArrayList<>();
 
         if (query != null && !query.trim().isEmpty()) {
-            sql.append("AND (title LIKE ? OR author LIKE ? OR isbn LIKE ?) ");
+            sql.append("AND (LOWER(title) LIKE LOWER(?) OR LOWER(author) LIKE LOWER(?) OR LOWER(isbn) LIKE LOWER(?) OR LOWER(category) LIKE LOWER(?)) ");
             String wildcard = "%" + query.trim() + "%";
+            params.add(wildcard);
             params.add(wildcard);
             params.add(wildcard);
             params.add(wildcard);
@@ -181,6 +219,21 @@ public class BookDAO {
             LOGGER.log(Level.SEVERE, "Error fetching categories", e);
         }
         return list;
+    }
+
+    public Map<String, Integer> getCategoryCounts() {
+        Map<String, Integer> map = new LinkedHashMap<>();
+        String sql = "SELECT category, COUNT(*) AS cnt FROM books GROUP BY category ORDER BY cnt DESC";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql);
+             ResultSet rs = stmt.executeQuery()) {
+            while (rs.next()) {
+                map.put(rs.getString("category"), rs.getInt("cnt"));
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error getting category counts", e);
+        }
+        return map;
     }
 
     public boolean addBook(Book book) {
@@ -251,27 +304,51 @@ public class BookDAO {
     }
 
     public boolean deleteBook(int bookId) {
-        // First check if active loans exist for this book
-        String checkSql = "SELECT COUNT(*) FROM borrowings WHERE book_id = ? AND status = 'BORROWED'";
-        String deleteSql = "DELETE FROM books WHERE book_id = ?";
+        String checkActiveSql = "SELECT COUNT(*) FROM borrowings WHERE book_id = ? AND status IN ('PENDING', 'BORROWED', 'OVERDUE')";
+        String cleanupHistorySql = "DELETE FROM borrowings WHERE book_id = ? AND status IN ('RETURNED', 'REJECTED')";
+        String deleteBookSql = "DELETE FROM books WHERE book_id = ?";
 
-        try (Connection conn = DBConnection.getConnection()) {
-            try (PreparedStatement checkStmt = conn.prepareStatement(checkSql)) {
+        Connection conn = null;
+        try {
+            conn = DBConnection.getConnection();
+            conn.setAutoCommit(false);
+
+            try (PreparedStatement checkStmt = conn.prepareStatement(checkActiveSql)) {
                 checkStmt.setInt(1, bookId);
                 try (ResultSet rs = checkStmt.executeQuery()) {
                     if (rs.next() && rs.getInt(1) > 0) {
-                        LOGGER.warning("Cannot delete book " + bookId + ": active loans exist.");
+                        conn.rollback();
+                        LOGGER.warning("Cannot delete book " + bookId + ": active or pending loans exist.");
                         return false;
                     }
                 }
             }
 
-            try (PreparedStatement deleteStmt = conn.prepareStatement(deleteSql)) {
-                deleteStmt.setInt(1, bookId);
-                return deleteStmt.executeUpdate() > 0;
+            try (PreparedStatement cleanupStmt = conn.prepareStatement(cleanupHistorySql)) {
+                cleanupStmt.setInt(1, bookId);
+                cleanupStmt.executeUpdate();
             }
+
+            boolean deleted;
+            try (PreparedStatement deleteStmt = conn.prepareStatement(deleteBookSql)) {
+                deleteStmt.setInt(1, bookId);
+                deleted = deleteStmt.executeUpdate() > 0;
+            }
+
+            conn.commit();
+            return deleted;
         } catch (SQLException e) {
             LOGGER.log(Level.SEVERE, "Error deleting book id: " + bookId, e);
+            if (conn != null) {
+                try { conn.rollback(); } catch (SQLException ignored) {}
+            }
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.setAutoCommit(true);
+                    conn.close();
+                } catch (SQLException ignored) {}
+            }
         }
         return false;
     }

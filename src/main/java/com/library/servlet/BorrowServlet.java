@@ -3,6 +3,8 @@ package com.library.servlet;
 import com.google.gson.Gson;
 import com.library.dao.BorrowingDAO;
 import com.library.model.User;
+import com.library.service.BorrowingService;
+import com.library.service.BorrowingServiceImpl;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -16,10 +18,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
-@WebServlet(name = "BorrowServlet", urlPatterns = {"/borrow"})
+/**
+ * Handles student book issue requests (/issue-request and /borrow).
+ * Creates a PENDING issue request that administrators can approve or reject.
+ */
+@WebServlet(name = "BorrowServlet", urlPatterns = {"/borrow", "/issue-request"})
 public class BorrowServlet extends HttpServlet {
 
-    private final BorrowingDAO borrowingDAO = new BorrowingDAO();
+    private final BorrowingService borrowingService = new BorrowingServiceImpl();
     private final Gson gson = new Gson();
 
     @Override
@@ -33,22 +39,25 @@ public class BorrowServlet extends HttpServlet {
         }
 
         String bookIdParam = req.getParameter("bookId");
+        String notes = req.getParameter("notes");
+
         if (bookIdParam == null || bookIdParam.trim().isEmpty()) {
-            resp.sendRedirect(req.getContextPath() + "/catalog?error=invalid_book");
+            resp.sendRedirect(req.getContextPath() + "/catalog?error=1&msg=" +
+                    URLEncoder.encode("Invalid book selection.", StandardCharsets.UTF_8));
             return;
         }
 
         int bookId;
         try {
-            bookId = Integer.parseInt(bookIdParam);
+            bookId = Integer.parseInt(bookIdParam.trim());
         } catch (NumberFormatException e) {
-            resp.sendRedirect(req.getContextPath() + "/catalog?error=invalid_book_id");
+            resp.sendRedirect(req.getContextPath() + "/catalog?error=1&msg=" +
+                    URLEncoder.encode("Invalid book identifier.", StandardCharsets.UTF_8));
             return;
         }
 
-        BorrowingDAO.BorrowOperationStatus status = borrowingDAO.borrowBook(loggedUser.getUserId(), bookId, 14);
+        BorrowingDAO.BorrowOperationStatus status = borrowingService.submitIssueRequest(loggedUser.getUserId(), bookId, notes);
 
-        // Check if AJAX request
         String format = req.getParameter("format");
         boolean isAjax = "json".equalsIgnoreCase(format) ||
                          "XMLHttpRequest".equalsIgnoreCase(req.getHeader("X-Requested-With"));
@@ -58,6 +67,7 @@ public class BorrowServlet extends HttpServlet {
             resp.setCharacterEncoding("UTF-8");
             Map<String, Object> result = new HashMap<>();
             result.put("success", status.isSuccess());
+            result.put("borrowId", status.getBorrowId());
             result.put("message", status.message());
             if (status.getDueDate() != null) {
                 result.put("dueDate", status.getDueDate().toString());
@@ -70,7 +80,7 @@ public class BorrowServlet extends HttpServlet {
             resp.sendRedirect(req.getContextPath() + "/loans?borrow_success=1&msg=" +
                     URLEncoder.encode(status.message(), StandardCharsets.UTF_8));
         } else {
-            resp.sendRedirect(req.getContextPath() + "/catalog?borrow_error=1&msg=" +
+            resp.sendRedirect(req.getContextPath() + "/catalog?error=1&msg=" +
                     URLEncoder.encode(status.message(), StandardCharsets.UTF_8));
         }
     }

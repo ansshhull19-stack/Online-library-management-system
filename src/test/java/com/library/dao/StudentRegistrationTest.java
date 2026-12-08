@@ -1,7 +1,10 @@
 package com.library.dao;
 
+import com.library.config.DBConnection;
 import com.library.model.User;
 import com.library.util.PasswordUtil;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -10,6 +13,18 @@ import static org.junit.jupiter.api.Assertions.*;
 public class StudentRegistrationTest {
 
     private final UserDAO userDAO = new UserDAO();
+
+    @BeforeAll
+    static void setupIsolatedDb() {
+        DBConnection.configure(
+                "jdbc:h2:mem:student_reg_isolated;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+                "sa", "");
+    }
+
+    @AfterAll
+    static void restoreDb() {
+        DBConnection.resetConfiguration();
+    }
 
     @Test
     @DisplayName("Verify end-to-end student registration, BCrypt hashing, and persistence")

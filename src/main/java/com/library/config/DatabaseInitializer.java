@@ -1,29 +1,44 @@
 package com.library.config;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
  * Initializes database tables and seed data if not present.
- * Ensures that both MySQL and local fallback databases have complete schema and demo data.
+ * Ensures that both MySQL and local H2 databases have complete schema and demo data
+ * without overwriting or deleting any existing records.
  */
 public class DatabaseInitializer {
 
     private static final Logger LOGGER = Logger.getLogger(DatabaseInitializer.class.getName());
+    private static volatile boolean schemaVerified = false;
+
     public static synchronized void ensureInitialized(Connection conn) {
-        if (conn == null) {
+        if (conn == null || schemaVerified) {
             return;
         }
 
         try {
             createSchema(conn);
             insertSeedData(conn);
+            schemaVerified = true;
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Failed during database initialization: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Allows re-running schema check if connection target is reconfigured (e.g., tests).
+     */
+    public static synchronized void resetVerificationFlag() {
+        schemaVerified = false;
     }
 
     private static void createSchema(Connection conn) throws Exception {
@@ -69,7 +84,7 @@ public class DatabaseInitializer {
                     "borrow_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, " +
                     "due_date TIMESTAMP NOT NULL, " +
                     "return_date TIMESTAMP NULL, " +
-                    "status VARCHAR(20) NOT NULL DEFAULT 'BORROWED', " +
+                    "status VARCHAR(20) NOT NULL DEFAULT 'PENDING', " +
                     "fine_amount DECIMAL(6,2) NOT NULL DEFAULT 0.00, " +
                     "notes VARCHAR(255), " +
                     "CONSTRAINT fk_borrow_user FOREIGN KEY (user_id) REFERENCES users(user_id), " +
@@ -79,7 +94,6 @@ public class DatabaseInitializer {
 
     private static void insertSeedData(Connection conn) {
         try (Statement stmt = conn.createStatement()) {
-            // Check if admin user exists
             boolean hasAdmin = false;
             try (ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM users WHERE username = 'admin'")) {
                 if (rs.next() && rs.getInt(1) > 0) {
@@ -92,11 +106,12 @@ public class DatabaseInitializer {
                         "(1, 'admin', 'admin@library.edu', '$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj/gCclq6t0e', 'System Administrator', '+1-555-0199', 'ADMIN')");
                 stmt.executeUpdate("INSERT INTO users (user_id, username, email, password_hash, full_name, phone, role) VALUES " +
                         "(2, 'john_doe', 'john.doe@university.edu', '$2a$12$U1O0uE.Z8Ea6I2sV7X/Hpef0zW3eZ2K7w4e7f2V0n1l3q5r7s9u2a', 'John Doe', '+1-555-0101', 'STUDENT')");
+                stmt.executeUpdate("INSERT INTO users (user_id, username, email, password_hash, full_name, phone, role) VALUES " +
+                        "(3, 'emma_watson', 'emma.w@university.edu', '$2a$12$U1O0uE.Z8Ea6I2sV7X/Hpef0zW3eZ2K7w4e7f2V0n1l3q5r7s9u2a', 'Emma Watson', '+1-555-0102', 'STUDENT')");
                 stmt.executeUpdate("INSERT INTO admins (admin_id, user_id, department, employee_code, access_level) VALUES " +
                         "(1, 1, 'Department of Library Services', 'LIB-EMP-001', 'SUPER_ADMIN')");
             }
 
-            // Check if books exist
             int bookCount = 0;
             try (ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM books")) {
                 if (rs.next()) {
@@ -116,7 +131,7 @@ public class DatabaseInitializer {
                 stmt.executeUpdate("INSERT INTO books (book_id, isbn, title, author, category, publisher, publication_year, total_copies, available_copies, location_shelf, description) VALUES " +
                         "(5, '978-0596007126', 'Head First Design Patterns', 'Eric Freeman, Elisabeth Robson', 'Computer Science', 'O''Reilly Media', 2004, 4, 4, 'CS-A2-02', 'Brain-friendly guide to object-oriented patterns.')");
                 stmt.executeUpdate("INSERT INTO books (book_id, isbn, title, author, category, publisher, publication_year, total_copies, available_copies, location_shelf, description) VALUES " +
-                        "(6, '978-1449373320', 'Designing Data-Intensive Applications', 'Martin Kleppmann', 'Database & Systems', 'O''Reilly Media', 2017, 3, 3, 'DB-B1-01', 'Key principles behind reliable, scalable data architectures.')");
+                        "(6, '978-1449373320', 'Designing Data-Intensive Applications', 'Martin Kleppmann', 'Database & Systems', 'O''Reilly Media', 2017, 3, 2, 'DB-B1-01', 'Key principles behind reliable, scalable data architectures.')");
                 stmt.executeUpdate("INSERT INTO books (book_id, isbn, title, author, category, publisher, publication_year, total_copies, available_copies, location_shelf, description) VALUES " +
                         "(7, '978-0131103627', 'The C Programming Language (2nd Edition)', 'Brian Kernighan, Dennis Ritchie', 'Computer Science', 'Prentice Hall', 1988, 3, 3, 'CS-A3-01', 'Authoritative guide to the C programming language.')");
                 stmt.executeUpdate("INSERT INTO books (book_id, isbn, title, author, category, publisher, publication_year, total_copies, available_copies, location_shelf, description) VALUES " +
@@ -127,8 +142,85 @@ public class DatabaseInitializer {
                         "(10, '978-0451524935', '1984', 'George Orwell', 'Classic Literature', 'Signet Classic', 1949, 8, 8, 'LIT-E1-01', 'Classic cautionary dystopian novel on totalitarian surveillance.')");
                 LOGGER.info("10 curated textbooks seeded into books table.");
             }
+
+            // Seed sample borrowings only when borrowings table is empty
+            int borrowCount = 0;
+            try (ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM borrowings")) {
+                if (rs.next()) {
+                    borrowCount = rs.getInt(1);
+                }
+            } catch (Exception ignored) {}
+
+            if (borrowCount == 0) {
+                seedSampleBorrowings(conn);
+            }
+
+            // Sync auto-increment counters safely for H2 so subsequent inserts never clash
+            syncIdentityCounter(conn, "users", "user_id");
+            syncIdentityCounter(conn, "admins", "admin_id");
+            syncIdentityCounter(conn, "books", "book_id");
+            syncIdentityCounter(conn, "borrowings", "borrow_id");
+
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Error seeding data: " + e.getMessage(), e);
+        }
+    }
+
+    private static void seedSampleBorrowings(Connection conn) {
+        String sql = "INSERT INTO borrowings (user_id, book_id, borrow_date, due_date, return_date, status, fine_amount, notes) " +
+                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+        Instant now = Instant.now();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            // Active loan for john_doe
+            insertLoanRow(ps, 2, 1,
+                    Timestamp.from(now.minus(5, ChronoUnit.DAYS)),
+                    Timestamp.from(now.plus(9, ChronoUnit.DAYS)),
+                    null, "BORROWED", 0.00, "Semester reference checkout");
+            // Returned historical loan for john_doe
+            insertLoanRow(ps, 2, 2,
+                    Timestamp.from(now.minus(20, ChronoUnit.DAYS)),
+                    Timestamp.from(now.minus(6, ChronoUnit.DAYS)),
+                    Timestamp.from(now.minus(7, ChronoUnit.DAYS)),
+                    "RETURNED", 0.00, "Returned on time at circulation desk");
+            // Overdue loan for john_doe / emma
+            insertLoanRow(ps, 2, 6,
+                    Timestamp.from(now.minus(18, ChronoUnit.DAYS)),
+                    Timestamp.from(now.minus(4, ChronoUnit.DAYS)),
+                    null, "OVERDUE", 4.00, "Overdue notice triggered");
+            // Pending issue request awaiting admin approval
+            insertLoanRow(ps, 2, 3,
+                    Timestamp.from(now),
+                    Timestamp.from(now.plus(14, ChronoUnit.DAYS)),
+                    null, "PENDING", 0.00, "Pending librarian issue approval");
+            LOGGER.info("Sample borrowing records seeded.");
+        } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Could not seed sample borrowings: " + e.getMessage());
+        }
+    }
+
+    private static void insertLoanRow(PreparedStatement ps, int userId, int bookId, Timestamp borrowDate,
+                                      Timestamp dueDate, Timestamp returnDate, String status,
+                                      double fine, String notes) throws Exception {
+        ps.setInt(1, userId);
+        ps.setInt(2, bookId);
+        ps.setTimestamp(3, borrowDate);
+        ps.setTimestamp(4, dueDate);
+        ps.setTimestamp(5, returnDate);
+        ps.setString(6, status);
+        ps.setBigDecimal(7, java.math.BigDecimal.valueOf(fine));
+        ps.setString(8, notes);
+        ps.executeUpdate();
+    }
+
+    private static void syncIdentityCounter(Connection conn, String table, String pkColumn) {
+        try (Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery("SELECT COALESCE(MAX(" + pkColumn + "), 0) + 1 FROM " + table)) {
+            if (rs.next()) {
+                int nextVal = rs.getInt(1);
+                stmt.execute("ALTER TABLE " + table + " ALTER COLUMN " + pkColumn + " RESTART WITH " + nextVal);
+            }
+        } catch (Exception ignored) {
+            // Silently ignore on MySQL where AUTO_INCREMENT handles explicit inserts natively
         }
     }
 }

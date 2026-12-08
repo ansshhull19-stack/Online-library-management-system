@@ -1,11 +1,18 @@
 package com.library.model;
 
-import java.io.Serializable;
+import com.library.util.DateUtil;
+
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 
-public class Borrowing implements Serializable {
+public class Borrowing extends BaseEntity {
     private static final long serialVersionUID = 1L;
+
+    public static final String STATUS_PENDING = "PENDING";
+    public static final String STATUS_BORROWED = "BORROWED";
+    public static final String STATUS_RETURNED = "RETURNED";
+    public static final String STATUS_OVERDUE = "OVERDUE";
+    public static final String STATUS_REJECTED = "REJECTED";
 
     private int borrowId;
     private int userId;
@@ -13,7 +20,7 @@ public class Borrowing implements Serializable {
     private Timestamp borrowDate;
     private Timestamp dueDate;
     private Timestamp returnDate;
-    private String status; // 'BORROWED', 'RETURNED', 'OVERDUE'
+    private String status; // 'PENDING', 'BORROWED', 'RETURNED', 'OVERDUE', 'REJECTED'
     private BigDecimal fineAmount;
     private String notes;
 
@@ -23,7 +30,7 @@ public class Borrowing implements Serializable {
 
     public Borrowing() {
         this.fineAmount = BigDecimal.ZERO;
-        this.status = "BORROWED";
+        this.status = STATUS_BORROWED;
     }
 
     public Borrowing(int borrowId, int userId, int bookId, Timestamp borrowDate, Timestamp dueDate,
@@ -127,15 +134,65 @@ public class Borrowing implements Serializable {
         this.user = user;
     }
 
+    public boolean isPending() {
+        return STATUS_PENDING.equalsIgnoreCase(this.status);
+    }
+
+    public boolean isRejected() {
+        return STATUS_REJECTED.equalsIgnoreCase(this.status);
+    }
+
     public boolean isReturned() {
-        return "RETURNED".equalsIgnoreCase(this.status);
+        return STATUS_RETURNED.equalsIgnoreCase(this.status);
+    }
+
+    public boolean isActiveLoan() {
+        return STATUS_BORROWED.equalsIgnoreCase(this.status) || STATUS_OVERDUE.equalsIgnoreCase(this.status);
     }
 
     public boolean isOverdue() {
-        if ("RETURNED".equalsIgnoreCase(this.status)) {
+        if (isReturned() || isPending() || isRejected()) {
             return false;
         }
-        return "OVERDUE".equalsIgnoreCase(this.status) ||
+        return STATUS_OVERDUE.equalsIgnoreCase(this.status) ||
                 (dueDate != null && dueDate.before(new Timestamp(System.currentTimeMillis())));
+    }
+
+    /**
+     * Due-date tracking helper: positive if days remaining, negative if overdue.
+     */
+    public long getDaysRemaining() {
+        if (dueDate == null || isReturned() || isRejected()) {
+            return 0;
+        }
+        long diffMillis = dueDate.getTime() - System.currentTimeMillis();
+        return diffMillis / (1000L * 60 * 60 * 24);
+    }
+
+    public long getOverdueDaysCount() {
+        if (!isOverdue() || dueDate == null) {
+            return 0;
+        }
+        return Math.max(1, DateUtil.calculateOverdueDays(dueDate, returnDate));
+    }
+
+    public BigDecimal getEstimatedFine() {
+        if (isReturned()) {
+            return fineAmount != null ? fineAmount : BigDecimal.ZERO;
+        }
+        if (isOverdue()) {
+            long days = DateUtil.calculateOverdueDays(dueDate, null);
+            BigDecimal computed = DateUtil.calculateFine(days);
+            if (fineAmount != null && fineAmount.compareTo(computed) > 0) {
+                return fineAmount;
+            }
+            return computed;
+        }
+        return fineAmount != null ? fineAmount : BigDecimal.ZERO;
+    }
+
+    @Override
+    public String getEntitySummary() {
+        return "Loan #" + borrowId + " [" + status + "]";
     }
 }

@@ -140,5 +140,13 @@ public class DBConnection {
         password = customPass;
         useFallback = false;
         initialized = true;
+        DatabaseInitializer.resetVerificationFlag();
+    }
+
+    public static synchronized void resetConfiguration() {
+        initialized = false;
+        useFallback = false;
+        DatabaseInitializer.resetVerificationFlag();
+        loadConfiguration();
     }
 }

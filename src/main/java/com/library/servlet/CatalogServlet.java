@@ -1,8 +1,9 @@
 package com.library.servlet;
 
 import com.google.gson.Gson;
-import com.library.dao.BookDAO;
 import com.library.model.Book;
+import com.library.service.BookService;
+import com.library.service.BookServiceImpl;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -17,7 +18,7 @@ import java.util.Map;
 @WebServlet(name = "CatalogServlet", urlPatterns = {"/catalog"})
 public class CatalogServlet extends HttpServlet {
 
-    private final BookDAO bookDAO = new BookDAO();
+    private final BookService bookService = new BookServiceImpl();
     private final Gson gson = new Gson();
     private static final int PAGE_SIZE = 12;
 
@@ -26,6 +27,7 @@ public class CatalogServlet extends HttpServlet {
         String query = req.getParameter("q");
         String category = req.getParameter("category");
         String availableParam = req.getParameter("available");
+        String sortBy = req.getParameter("sort");
         boolean availableOnly = "1".equals(availableParam) || "true".equalsIgnoreCase(availableParam);
 
         String pageParam = req.getParameter("page");
@@ -36,14 +38,11 @@ public class CatalogServlet extends HttpServlet {
             } catch (NumberFormatException ignored) {}
         }
 
-        int offset = (page - 1) * PAGE_SIZE;
+        List<Book> books = bookService.searchBooks(query, category, availableOnly, sortBy, page, PAGE_SIZE);
+        int totalResults = bookService.countSearchResults(query, category, availableOnly);
+        int totalPages = Math.max(1, (int) Math.ceil((double) totalResults / PAGE_SIZE));
+        List<String> categories = bookService.getAllCategories();
 
-        List<Book> books = bookDAO.searchBooks(query, category, availableOnly, offset, PAGE_SIZE);
-        int totalResults = bookDAO.countSearchResults(query, category, availableOnly);
-        int totalPages = (int) Math.ceil((double) totalResults / PAGE_SIZE);
-        List<String> categories = bookDAO.getAllCategories();
-
-        // AJAX live search JSON support
         String format = req.getParameter("format");
         if ("json".equalsIgnoreCase(format)) {
             resp.setContentType("application/json");
@@ -57,23 +56,10 @@ public class CatalogServlet extends HttpServlet {
             return;
         }
 
-        // Single book detail request
-        String detailId = req.getParameter("detailId");
-        if (detailId != null) {
-            try {
-                Book detailBook = bookDAO.findById(Integer.parseInt(detailId));
-                if (detailBook != null && "json".equalsIgnoreCase(format)) {
-                    resp.setContentType("application/json");
-                    resp.getWriter().write(gson.toJson(detailBook));
-                    return;
-                }
-                req.setAttribute("detailBook", detailBook);
-            } catch (NumberFormatException ignored) {}
-        }
-
         req.setAttribute("books", books);
         req.setAttribute("categories", categories);
         req.setAttribute("selectedCategory", category != null ? category : "ALL");
+        req.setAttribute("selectedSort", sortBy != null ? sortBy : "title");
         req.setAttribute("searchQuery", query != null ? query : "");
         req.setAttribute("availableOnly", availableOnly);
         req.setAttribute("currentPage", page);

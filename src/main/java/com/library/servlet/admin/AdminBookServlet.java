@@ -1,7 +1,10 @@
 package com.library.servlet.admin;
 
-import com.library.dao.BookDAO;
+import com.library.exception.DuplicateRecordException;
+import com.library.exception.ValidationException;
 import com.library.model.Book;
+import com.library.service.BookService;
+import com.library.service.BookServiceImpl;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -16,15 +19,15 @@ import java.util.List;
 @WebServlet(name = "AdminBookServlet", urlPatterns = {"/admin/books"})
 public class AdminBookServlet extends HttpServlet {
 
-    private final BookDAO bookDAO = new BookDAO();
+    private final BookService bookService = new BookServiceImpl();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         String query = req.getParameter("q");
         String category = req.getParameter("category");
 
-        List<Book> books = bookDAO.searchBooks(query, category, false, 0, 100);
-        List<String> categories = bookDAO.getAllCategories();
+        List<Book> books = bookService.searchBooks(query, category, false, "title", 1, 200);
+        List<String> categories = bookService.getAllCategories();
 
         req.setAttribute("books", books);
         req.setAttribute("categories", categories);
@@ -61,40 +64,31 @@ public class AdminBookServlet extends HttpServlet {
         String description = req.getParameter("description");
         String coverUrl = req.getParameter("coverImageUrl");
 
-        // Server-side validation
-        if (isbn == null || isbn.trim().isEmpty() ||
-            title == null || title.trim().isEmpty() ||
-            author == null || author.trim().isEmpty() ||
-            category == null || category.trim().isEmpty()) {
-            redirectWithError(req, resp, "ISBN, Title, Author, and Category are mandatory fields.");
-            return;
-        }
-
-        // Check if ISBN already exists
-        if (bookDAO.findByIsbn(isbn.trim()) != null) {
-            redirectWithError(req, resp, "A book with ISBN '" + isbn.trim() + "' already exists.");
-            return;
-        }
-
         int totalCopies = 1;
         try {
             if (totalCopiesStr != null && !totalCopiesStr.trim().isEmpty()) {
-                totalCopies = Math.max(1, Integer.parseInt(totalCopiesStr.trim()));
+                totalCopies = Integer.parseInt(totalCopiesStr.trim());
             }
-        } catch (NumberFormatException ignored) {}
+        } catch (NumberFormatException e) {
+            redirectWithError(req, resp, "Total copies must be a valid positive number.");
+            return;
+        }
 
         Integer pubYear = null;
         try {
             if (yearStr != null && !yearStr.trim().isEmpty()) {
                 pubYear = Integer.parseInt(yearStr.trim());
             }
-        } catch (NumberFormatException ignored) {}
+        } catch (NumberFormatException e) {
+            redirectWithError(req, resp, "Publication year must be a valid numeric year.");
+            return;
+        }
 
         Book book = new Book();
-        book.setIsbn(isbn.trim());
-        book.setTitle(title.trim());
-        book.setAuthor(author.trim());
-        book.setCategory(category.trim());
+        book.setIsbn(isbn != null ? isbn.trim() : "");
+        book.setTitle(title != null ? title.trim() : "");
+        book.setAuthor(author != null ? author.trim() : "");
+        book.setCategory(category != null ? category.trim() : "");
         book.setPublisher(publisher != null ? publisher.trim() : "");
         book.setPublicationYear(pubYear);
         book.setTotalCopies(totalCopies);
@@ -103,30 +97,25 @@ public class AdminBookServlet extends HttpServlet {
         book.setDescription(description != null ? description.trim() : "");
         book.setCoverImageUrl(coverUrl != null ? coverUrl.trim() : "");
 
-        boolean success = bookDAO.addBook(book);
-        if (success) {
-            redirectWithSuccess(req, resp, "Book '" + book.getTitle() + "' successfully added to library catalog.");
-        } else {
-            redirectWithError(req, resp, "Failed to add book due to a database error.");
+        try {
+            Book created = bookService.createBook(book);
+            redirectWithSuccess(req, resp, "Book '" + created.getTitle() + "' added to catalog successfully.");
+        } catch (ValidationException | DuplicateRecordException e) {
+            redirectWithError(req, resp, e.getMessage());
         }
     }
 
     private void handleEditBook(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         String bookIdStr = req.getParameter("bookId");
-        if (bookIdStr == null) {
-            redirectWithError(req, resp, "Missing book ID.");
-            return;
-        }
-
         int bookId;
         try {
-            bookId = Integer.parseInt(bookIdStr.trim());
+            bookId = Integer.parseInt(bookIdStr != null ? bookIdStr.trim() : "");
         } catch (NumberFormatException e) {
             redirectWithError(req, resp, "Invalid book ID.");
             return;
         }
 
-        Book existing = bookDAO.findById(bookId);
+        Book existing = bookService.getBookById(bookId);
         if (existing == null) {
             redirectWithError(req, resp, "Book not found.");
             return;
@@ -144,27 +133,18 @@ public class AdminBookServlet extends HttpServlet {
         String description = req.getParameter("description");
         String coverUrl = req.getParameter("coverImageUrl");
 
-        if (title == null || title.trim().isEmpty() ||
-            author == null || author.trim().isEmpty() ||
-            category == null || category.trim().isEmpty()) {
-            redirectWithError(req, resp, "Title, Author, and Category are mandatory.");
-            return;
-        }
-
         int totalCopies = existing.getTotalCopies();
         int availableCopies = existing.getAvailableCopies();
-
         try {
-            if (totalCopiesStr != null) {
-                totalCopies = Math.max(0, Integer.parseInt(totalCopiesStr.trim()));
+            if (totalCopiesStr != null && !totalCopiesStr.trim().isEmpty()) {
+                totalCopies = Integer.parseInt(totalCopiesStr.trim());
             }
-            if (availableCopiesStr != null) {
-                availableCopies = Math.max(0, Integer.parseInt(availableCopiesStr.trim()));
+            if (availableCopiesStr != null && !availableCopiesStr.trim().isEmpty()) {
+                availableCopies = Integer.parseInt(availableCopiesStr.trim());
             }
-        } catch (NumberFormatException ignored) {}
-
-        if (availableCopies > totalCopies) {
-            availableCopies = totalCopies;
+        } catch (NumberFormatException e) {
+            redirectWithError(req, resp, "Copy counts must be valid integers.");
+            return;
         }
 
         Integer pubYear = existing.getPublicationYear();
@@ -175,9 +155,9 @@ public class AdminBookServlet extends HttpServlet {
         } catch (NumberFormatException ignored) {}
 
         existing.setIsbn(isbn != null ? isbn.trim() : existing.getIsbn());
-        existing.setTitle(title.trim());
-        existing.setAuthor(author.trim());
-        existing.setCategory(category.trim());
+        existing.setTitle(title != null ? title.trim() : "");
+        existing.setAuthor(author != null ? author.trim() : "");
+        existing.setCategory(category != null ? category.trim() : "");
         existing.setPublisher(publisher != null ? publisher.trim() : "");
         existing.setPublicationYear(pubYear);
         existing.setTotalCopies(totalCopies);
@@ -186,34 +166,29 @@ public class AdminBookServlet extends HttpServlet {
         existing.setDescription(description != null ? description.trim() : "");
         existing.setCoverImageUrl(coverUrl != null ? coverUrl.trim() : "");
 
-        boolean success = bookDAO.updateBook(existing);
-        if (success) {
+        try {
+            bookService.updateBook(existing);
             redirectWithSuccess(req, resp, "Book '" + existing.getTitle() + "' updated successfully.");
-        } else {
-            redirectWithError(req, resp, "Failed to update book.");
+        } catch (ValidationException e) {
+            redirectWithError(req, resp, e.getMessage());
         }
     }
 
     private void handleDeleteBook(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         String bookIdStr = req.getParameter("bookId");
-        if (bookIdStr == null) {
-            redirectWithError(req, resp, "Missing book ID.");
-            return;
-        }
-
         int bookId;
         try {
-            bookId = Integer.parseInt(bookIdStr.trim());
+            bookId = Integer.parseInt(bookIdStr != null ? bookIdStr.trim() : "");
         } catch (NumberFormatException e) {
             redirectWithError(req, resp, "Invalid book ID.");
             return;
         }
 
-        boolean success = bookDAO.deleteBook(bookId);
+        boolean success = bookService.deleteBook(bookId);
         if (success) {
             redirectWithSuccess(req, resp, "Book removed from library catalog.");
         } else {
-            redirectWithError(req, resp, "Cannot remove book. It currently has active borrowed loans or does not exist.");
+            redirectWithError(req, resp, "Cannot remove book because it currently has active or pending loan transactions.");
         }
     }
 

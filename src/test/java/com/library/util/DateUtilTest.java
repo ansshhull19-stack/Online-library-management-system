@@ -15,11 +15,14 @@ public class DateUtilTest {
     @Test
     @DisplayName("calculateDueDate should return timestamp approximately 14 days in future")
     public void testCalculateDueDate() {
+        long before = System.currentTimeMillis();
         Timestamp due = DateUtil.calculateDueDate(14);
         assertNotNull(due);
 
-        long diffDays = (due.getTime() - System.currentTimeMillis()) / (1000 * 60 * 60 * 24);
-        assertEquals(14, diffDays, "Difference should be 14 days");
+        long expectedMillis = 14L * 24 * 60 * 60 * 1000;
+        long actualDiff = due.getTime() - before;
+        assertTrue(Math.abs(actualDiff - expectedMillis) < 5000,
+                "Due date difference should be within 5 seconds of 14 days");
     }
 
     @Test

@@ -1,8 +1,9 @@
 package com.library.servlet;
 
 import com.google.gson.Gson;
-import com.library.dao.BorrowingDAO;
 import com.library.model.User;
+import com.library.service.BorrowingService;
+import com.library.service.BorrowingServiceImpl;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -19,7 +20,7 @@ import java.util.Map;
 @WebServlet(name = "ReturnServlet", urlPatterns = {"/return"})
 public class ReturnServlet extends HttpServlet {
 
-    private final BorrowingDAO borrowingDAO = new BorrowingDAO();
+    private final BorrowingService borrowingService = new BorrowingServiceImpl();
     private final Gson gson = new Gson();
 
     @Override
@@ -34,19 +35,21 @@ public class ReturnServlet extends HttpServlet {
 
         String borrowIdParam = req.getParameter("borrowId");
         if (borrowIdParam == null || borrowIdParam.trim().isEmpty()) {
-            resp.sendRedirect(req.getContextPath() + "/loans?error=invalid_loan");
+            resp.sendRedirect(req.getContextPath() + "/loans?error=1&msg=" +
+                    URLEncoder.encode("Missing loan reference ID.", StandardCharsets.UTF_8));
             return;
         }
 
         int borrowId;
         try {
-            borrowId = Integer.parseInt(borrowIdParam);
+            borrowId = Integer.parseInt(borrowIdParam.trim());
         } catch (NumberFormatException e) {
-            resp.sendRedirect(req.getContextPath() + "/loans?error=invalid_loan_id");
+            resp.sendRedirect(req.getContextPath() + "/loans?error=1&msg=" +
+                    URLEncoder.encode("Invalid loan reference ID.", StandardCharsets.UTF_8));
             return;
         }
 
-        boolean success = borrowingDAO.returnBook(borrowId, loggedUser.getUserId(), loggedUser.isAdmin());
+        boolean success = borrowingService.returnBook(borrowId, loggedUser.getUserId(), loggedUser.isAdmin());
 
         String format = req.getParameter("format");
         boolean isAjax = "json".equalsIgnoreCase(format) ||
@@ -57,20 +60,21 @@ public class ReturnServlet extends HttpServlet {
             resp.setCharacterEncoding("UTF-8");
             Map<String, Object> result = new HashMap<>();
             result.put("success", success);
-            result.put("message", success ? "Book successfully returned!" : "Failed to return book. It may have already been returned.");
+            result.put("message", success ? "Book successfully returned and inventory restored!" : "Failed to return book.");
             resp.getWriter().write(gson.toJson(result));
             return;
         }
 
         String source = req.getParameter("source");
-        String returnRedirect = "admin".equalsIgnoreCase(source) ? "/admin/borrowings" : "/loans";
+        String returnRedirect = "admin".equalsIgnoreCase(source) ? "/admin/borrowings" :
+                                "dashboard".equalsIgnoreCase(source) ? "/dashboard" : "/loans";
 
         if (success) {
             resp.sendRedirect(req.getContextPath() + returnRedirect + "?return_success=1&msg=" +
-                    URLEncoder.encode("Book successfully returned and inventory restored.", StandardCharsets.UTF_8));
+                    URLEncoder.encode("Book successfully returned and available copy count updated.", StandardCharsets.UTF_8));
         } else {
-            resp.sendRedirect(req.getContextPath() + returnRedirect + "?return_error=1&msg=" +
-                    URLEncoder.encode("Could not process book return. Please verify the loan record.", StandardCharsets.UTF_8));
+            resp.sendRedirect(req.getContextPath() + returnRedirect + "?error=1&msg=" +
+                    URLEncoder.encode("Could not process book return. Only active issued books can be returned.", StandardCharsets.UTF_8));
         }
     }
 }

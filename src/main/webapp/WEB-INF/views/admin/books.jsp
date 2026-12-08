@@ -4,10 +4,10 @@
 <c:set var="pageName" value="admin_books" />
 <jsp:include page="../common/header.jsp" />
 
-<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+<div class="page-header">
     <div>
-        <h1 style="font-size: 2rem; font-weight: 800; color: #0f172a; margin-bottom: 0.25rem;">Book Catalog Management</h1>
-        <p style="color: #64748b;">Add new acquisitions, update metadata, adjust inventory copies, and organize shelves</p>
+        <h1 class="page-title">Book Catalog Management</h1>
+        <p class="page-subtitle">Add new acquisitions, edit metadata, update available stock, and organize shelves.</p>
     </div>
     <button type="button" class="btn btn-primary btn-sm" onclick="openAddBookModal()">+ Add New Book</button>
 </div>
@@ -15,14 +15,14 @@
 <!-- Search & Category Filters -->
 <div class="filter-card">
     <form method="GET" action="${pageContext.request.contextPath}/admin/books" class="filter-form" style="grid-template-columns: 2fr 1fr auto auto;">
-        <div class="input-group">
-            <input type="text" name="q" class="form-control" placeholder="Search by title, author, or ISBN..." value="${searchQuery}" />
+        <div>
+            <input type="text" name="q" class="form-control" placeholder="Search by title, author, or ISBN..." value="<c:out value='${searchQuery}'/>" />
         </div>
         <div>
             <select name="category" class="form-control" onchange="this.form.submit()">
                 <option value="ALL">All Categories</option>
                 <c:forEach var="cat" items="${categories}">
-                    <option value="${cat}" ${selectedCategory == cat ? 'selected' : ''}>${cat}</option>
+                    <option value="<c:out value='${cat}'/>" ${selectedCategory == cat ? 'selected' : ''}><c:out value="${cat}"/></option>
                 </c:forEach>
             </select>
         </div>
@@ -52,12 +52,12 @@
                         <tr>
                             <td>#${b.bookId}</td>
                             <td>
-                                <strong>${b.title}</strong>
-                                <div style="font-size: 0.8rem; color: #64748b;">By ${b.author}</div>
-                                <div style="font-size: 0.75rem; color: #94a3b8; font-family: monospace;">ISBN: ${b.isbn}</div>
+                                <strong><c:out value="${b.title}"/></strong>
+                                <div style="font-size: 0.8rem; color: #64748b;">By <c:out value="${b.author}"/></div>
+                                <div style="font-size: 0.75rem; color: #94a3b8; font-family: monospace;">ISBN: <c:out value="${b.isbn}"/></div>
                             </td>
-                            <td><span class="badge badge-secondary">${b.category}</span></td>
-                            <td>${b.locationShelf != null ? b.locationShelf : 'General'}</td>
+                            <td><span class="badge badge-secondary"><c:out value="${b.category}"/></span></td>
+                            <td><c:out value="${not empty b.locationShelf ? b.locationShelf : 'General'}"/></td>
                             <td><strong>${b.totalCopies}</strong></td>
                             <td>
                                 <c:choose>
@@ -72,22 +72,21 @@
                             <td style="text-align: right;">
                                 <div style="display: inline-flex; gap: 0.4rem;">
                                     <button type="button" class="btn btn-secondary btn-sm"
-                                            onclick="openEditBookModal({
-                                                bookId: ${b.bookId},
-                                                isbn: '${b.isbn}',
-                                                title: '${b.title}',
-                                                author: '${b.author}',
-                                                category: '${b.category}',
-                                                publisher: '${b.publisher}',
-                                                publicationYear: '${b.publicationYear}',
-                                                totalCopies: ${b.totalCopies},
-                                                availableCopies: ${b.availableCopies},
-                                                locationShelf: '${b.locationShelf}',
-                                                description: '${b.description}'
-                                            })">Edit</button>
+                                            data-book-id="${b.bookId}"
+                                            data-isbn="<c:out value='${b.isbn}'/>"
+                                            data-title="<c:out value='${b.title}'/>"
+                                            data-author="<c:out value='${b.author}'/>"
+                                            data-category="<c:out value='${b.category}'/>"
+                                            data-publisher="<c:out value='${b.publisher}'/>"
+                                            data-publication-year="${b.publicationYear}"
+                                            data-total-copies="${b.totalCopies}"
+                                            data-available-copies="${b.availableCopies}"
+                                            data-location-shelf="<c:out value='${b.locationShelf}'/>"
+                                            data-description="<c:out value='${b.description}'/>"
+                                            onclick="openEditBookFromButton(this)">Edit</button>
 
                                     <form method="POST" action="${pageContext.request.contextPath}/admin/books" style="display:inline;"
-                                          onsubmit="return confirm('Are you sure you want to delete \'${b.title}\'? This action cannot be undone.');">
+                                          onsubmit="return confirm('Delete book #${b.bookId}? This action cannot be undone.');">
                                         <input type="hidden" name="action" value="delete" />
                                         <input type="hidden" name="bookId" value="${b.bookId}" />
                                         <button type="submit" class="btn btn-danger btn-sm">Delete</button>
@@ -99,7 +98,7 @@
                 </c:when>
                 <c:otherwise>
                     <tr>
-                        <td colspan="7" style="text-align: center; padding: 2.5rem; color: #94a3b8;">
+                        <td colspan="7" style="text-align: center; padding: 2.5rem; color: #64748b;">
                             No books found matching criteria.
                         </td>
                     </tr>

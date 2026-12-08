@@ -48,7 +48,8 @@ INSERT INTO borrowings (borrow_id, user_id, book_id, borrow_date, due_date, retu
 (1, 2, 1, DATE_SUB(NOW(), INTERVAL 5 DAY), DATE_ADD(NOW(), INTERVAL 9 DAY), NULL, 'BORROWED', 0.00, 'Student semester checkout'),
 (2, 2, 2, DATE_SUB(NOW(), INTERVAL 20 DAY), DATE_SUB(NOW(), INTERVAL 6 DAY), DATE_SUB(NOW(), INTERVAL 5 DAY), 'RETURNED', 0.00, 'Returned on time at library desk'),
 (3, 3, 6, DATE_SUB(NOW(), INTERVAL 18 DAY), DATE_SUB(NOW(), INTERVAL 4 DAY), NULL, 'OVERDUE', 4.00, 'Overdue notice sent to student email'),
-(4, 4, 5, DATE_SUB(NOW(), INTERVAL 3 DAY), DATE_ADD(NOW(), INTERVAL 11 DAY), NULL, 'BORROWED', 0.00, 'Study group preparation');
+(4, 4, 5, DATE_SUB(NOW(), INTERVAL 3 DAY), DATE_ADD(NOW(), INTERVAL 11 DAY), NULL, 'BORROWED', 0.00, 'Study group preparation'),
+(5, 2, 3, NOW(), DATE_ADD(NOW(), INTERVAL 14 DAY), NULL, 'PENDING', 0.00, 'Awaiting librarian issue approval');
 
 -- Set auto increment initial offsets
 ALTER TABLE users AUTO_INCREMENT = 10;

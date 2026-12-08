@@ -1,9 +1,8 @@
 package com.library.model;
 
-import java.io.Serializable;
 import java.sql.Timestamp;
 
-public class Book implements Serializable {
+public class Book extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
     private int bookId;
@@ -18,7 +17,6 @@ public class Book implements Serializable {
     private String locationShelf;
     private String coverImageUrl;
     private String description;
-    private Timestamp createdAt;
 
     public Book() {
     }
@@ -137,15 +135,30 @@ public class Book implements Serializable {
         this.description = description;
     }
 
-    public Timestamp getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(Timestamp createdAt) {
-        this.createdAt = createdAt;
-    }
-
     public boolean isAvailable() {
         return this.availableCopies > 0;
+    }
+
+    /**
+     * Innovation: Availability indicator status label for catalog and detail UI.
+     */
+    public String getAvailabilityStatusLabel() {
+        if (availableCopies <= 0) {
+            return "Out of Stock";
+        }
+        if (availableCopies == 1) {
+            return "Limited (1 left)";
+        }
+        return "Available (" + availableCopies + " of " + totalCopies + ")";
+    }
+
+    public int getAvailabilityPercentage() {
+        if (totalCopies <= 0) return 0;
+        return Math.min(100, Math.max(0, (int) Math.round((availableCopies * 100.0) / totalCopies)));
+    }
+
+    @Override
+    public String getEntitySummary() {
+        return title + " by " + author + " [" + isbn + "]";
     }
 }

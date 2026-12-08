@@ -1,149 +1,126 @@
-# 📚 Online Library Management System (LibraryHub)
+# 📚 Online Library Management System (LibraryHub) — Review 2 Edition
 
-> **College Java Web Project**  
-> Built with **Java 17**, **Jakarta Servlets 6.0**, **JSP 3.1**, **Apache Tomcat 10.1**, and **MySQL 8.0**.  
-> Bundled with **Maven Wrapper (`mvnw.cmd`)** for zero-setup builds.
-
----
-
-## 🌟 Key Features
-
-### 👤 Student Features
-- **Registration & Authentication**: Student self-registration, BCrypt password hashing, session authentication, and logout.
-- **Search & Browse Catalog**: Filter by title, author, ISBN, and category. Real-time availability indicator.
-- **Borrow Books**: Atomic stock decrements, 14-day standard loan period, and automatic due date assignment.
-- **My Loans & Returns**: Track active loans, overdue alerts, calculated fine estimates ($1.00/day), and one-click return.
-
-### 🛡️ Admin Features
-- **Admin Dashboard**: Real-time stats on total books, physical inventory, active loans, overdue books, and student enrollments.
-- **Book Management**: Full CRUD operations (Add new books, edit existing metadata/copies, delete inactive titles).
-- **Circulation Audit Log**: Ledger of all checkout and return transactions with status filtering (`BORROWED`, `RETURNED`, `OVERDUE`).
-- **Student Directory**: Roster of registered student accounts.
-
-### 🔒 Security & Quality Standards
-- **BCrypt Hashing**: 12 salt rounds via `jBCrypt` for all passwords.
-- **SQL Injection Prevention**: 100% Prepared Statements (`PreparedStatement`) across all DAOs.
-- **Transaction Safety**: ACID compliance with `setAutoCommit(false)`, `commit()`, and `rollback()` for loan and inventory operations.
-- **Session Management**: Session fixation mitigation and role-based filtering via `AuthFilter`.
-- **Credential Safety**: Local `db.properties` is ignored by `.gitignore`.
+> **Enterprise Java Full-Stack Web Application**  
+> Built with **Java 17**, **Jakarta Servlets 6.0**, **JSP 3.1 / JSTL**, **JDBC**, **Apache Tomcat 10.1**, and **MySQL 8.0** (with automatic persistent **H2** fallback).  
+> Packaged with **Maven Wrapper (`mvnw.cmd`)** for zero-prerequisite compilation and testing.
 
 ---
 
-## 🛠️ Technology Stack & Environment Prerequisites
+## 🌟 Complete Module Features
 
-| Component | Specification | Status / Requirement |
-| :--- | :--- | :--- |
-| **Java** | OpenJDK 17 LTS | Requires JDK 17 to compile and run |
-| **Servlet Engine** | Jakarta Servlet 6.0 (Tomcat 10.1 compatible) | Standard `.war` packaging |
-| **Database** | MySQL Server 8.0+ | **Already Installed & Running on this machine** |
-| **Build Tool** | Apache Maven 3.9.6 | **Bundled via Maven Wrapper (`mvnw.cmd`)** &mdash; no separate installation needed! |
-| **Version Control** | Git | Configured with `.gitignore` and GitHub-ready |
+### 👤 Student / Member Module
+- **Registration & Secure Authentication**: Student self-registration with 12-round BCrypt hashing, validation, duplicate checks, and session fixation mitigation.
+- **Personalized User Dashboard (`/dashboard`)**: KPI cards (Issued Books vs Max Limit, Pending Requests, Overdue Items, Accrued Fines), due-date reminder banners (`Due in <= 3 days` / `Overdue`), quick catalog search, and one-click returns.
+- **Advanced Book Catalog & Search (`/catalog`)**: Live AJAX debounced search by title, author, category, or ISBN; category filtering; **In-Stock Only** filter; and sorting (**Title A–Z**, **Author A–Z**, **Most Available**, **Newest Year**).
+- **Rich Book Details View (`/book-details?id=...`)**: Complete book specification sheet, shelf location, percentage availability progress bar, direct issue request form with optional student note, and related books in category.
+- **Issue Requests & My Loans (`/loans`)**: Submit book issue requests (`PENDING` status), view issued books with live due-date countdown badges, track overdue fines ($1.00/day), return books, and audit past borrowing history (`RETURNED` / `REJECTED`).
 
----
+### 🛡️ Administrator Module
+- **Admin Control Center (`/admin/dashboard`)**: Real-time library statistics (`Total Titles`, `Available / Total Copies`, `Pending Issue Requests`, `Active Issued Books`, `Overdue Loans`), visual **Catalog Distribution by Category** progress bars, and an instant **Pending Issue Requests Queue**.
+- **Issue Approval & Rejection Workflow (`/admin/borrowings`)**: Review student issue requests, **Approve** (atomically verifies stock with `FOR UPDATE` row lock, decrements `available_copies`, assigns 14-day due date) or **Reject** requests, filter by status tabs, and manage returned books.
+- **Full Book CRUD Management (`/admin/books`)**: Add new textbooks, update metadata and inventory copies safely (apostrophe-safe HTML dataset handling), and safely delete books with no active or pending loans.
+- **Student Directory (`/admin/users`)**: View all enrolled students with active loan counts and total circulation activity.
 
-## 🚀 Quick Setup Instructions (Windows)
-
-### Step 1: Initialize MySQL Database
-MySQL Server 8.0 is running on your system. Run the provided SQL scripts using PowerShell or Command Prompt:
-
-```powershell
-# Open MySQL terminal and execute schema & seed files:
-& "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u root -p < "sql\schema.sql"
-& "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u root -p < "sql\seed.sql"
-```
-*(Alternatively, open **MySQL Workbench**, create a connection, and execute `sql/schema.sql` followed by `sql/seed.sql`.)*
-
-### Step 2: Configure Database Credentials
-Edit `src/main/resources/db.properties` (or set environment variables `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`):
-
-```properties
-db.url=jdbc:mysql://localhost:3306/library_management?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
-db.username=root
-db.password=YOUR_MYSQL_ROOT_PASSWORD
-```
-
-### Step 3: Compile and Test
-Using the included Maven Wrapper:
-
-```powershell
-# Run the automated test suite
-.\mvnw.cmd test
-
-# Build the deployable WAR package
-.\mvnw.cmd clean package
-```
-This produces `target/library-management.war`.
-
-### Step 4: Deploy to Apache Tomcat 10.1
-1. Download and extract **Apache Tomcat 10.1** (e.g., to `C:\apache-tomcat-10.1`).
-2. Copy `target/library-management.war` into Tomcat's `webapps\` directory:
-   ```powershell
-   Copy-Item "target\library-management.war" "C:\apache-tomcat-10.1\webapps\"
-   ```
-3. Start Tomcat:
-   ```powershell
-   & "C:\apache-tomcat-10.1\bin\startup.bat"
-   ```
-4. Open your browser at:  
-   👉 **`http://localhost:8080/library-management`**
+### 💡 Innovation & Engineering Highlights
+- **Background Overdue Monitor (`OverdueMonitorTask` + `AppLifecycleListener`)**: Daemon `ScheduledExecutorService` worker that periodically marks expired loans as `OVERDUE` without blocking HTTP request threads.
+- **Layered Architecture & OOP Design**: Clean separation across `model` (`BaseEntity` -> `LibraryMember` -> `User` / `StudentMember` / `Admin`), `exception` (`LibraryException`, `ValidationException`, `DuplicateRecordException`), `dao` (`GenericDAO<T>` interface), `service` (`AuthService`, `BookService`, `BorrowingService`, `DashboardService`), `filter` (`AuthFilter`), and `servlet` controllers.
+- **Resilient Database Connectivity (`DBConnection`)**: Connects to configured MySQL 8.0 first via `db.properties` or environment variables (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`), and activates local embedded H2 persistence if MySQL credentials are unavailable.
 
 ---
 
-## 🔑 Demo Login Accounts
+## 🏗️ System Architecture
 
-| Role | Username | Password | Purpose |
-| :--- | :--- | :--- | :--- |
-| **System Administrator** | `admin` | `Admin@123` | Full dashboard, catalog CRUD, audit log |
-| **Student** | `john_doe` | `Student@123` | Browse, borrow, return, loan history |
-| **Student** | `emma_watson` | `Student@123` | Secondary test account with overdue loan |
+![System Architecture](screenshots/Architecture_Diagram.png)
 
----
+### Package Structure
 
-## 🧪 Automated Testing
-
-The project includes JUnit 5 and business logic tests under `src/test/java`:
-- `PasswordUtilTest`: Validates 60-character BCrypt hashing and verification.
-- `DateUtilTest`: Tests 14-day checkout calculations, overdue days, and fine arithmetic.
-- `ModelValidationTest`: Tests book availability bounds and loan status transitions.
-
-Run with:
-```powershell
-.\mvnw.cmd test
-```
-
----
-
-## 📁 Project Structure
-
-```
+```text
 library-management-system/
-├── .mvn/wrapper/                  # Maven Wrapper bootstrap
-├── src/
-│   ├── main/
-│   │   ├── java/com/library/
-│   │   │   ├── config/DBConnection.java
-│   │   │   ├── dao/               # UserDAO, BookDAO, BorrowingDAO, AdminDAO
-│   │   │   ├── filter/AuthFilter.java
-│   │   │   ├── model/             # User, Admin, Book, Borrowing
-│   │   │   ├── servlet/           # Auth, Catalog, Borrow, Return, MyLoans
-│   │   │   │   └── admin/         # Dashboard, Book CRUD, Transactions, Users
-│   │   │   └── util/              # PasswordUtil (BCrypt), DateUtil
-│   │   ├── resources/
-│   │   │   ├── db.properties.example
-│   │   │   └── db.properties
-│   │   └── webapp/
-│   │       ├── assets/css/style.css
-│   │       ├── assets/js/main.js
-│   │       ├── WEB-INF/
-│   │       │   ├── web.xml
-│   │       │   └── views/         # Secure JSP Views (Home, Catalog, Admin, Loans)
-│   │       └── index.jsp
-│   └── test/java/com/library/     # JUnit 5 test suite
 ├── sql/
-│   ├── schema.sql                 # MySQL schema with FKs and indexes
-│   └── seed.sql                   # 15+ books, demo users, sample loans
-├── .gitignore
-├── mvnw & mvnw.cmd
-├── pom.xml
-└── README.md
+│   ├── schema.sql                        # MySQL 8.0 DDL (users, admins, books, borrowings)
+│   ├── seed.sql                          # Sample accounts, 10+ textbooks, and circulation data
+│   └── library_management_complete.sql   # Combined single-file setup script
+├── src/main/java/com/library/
+│   ├── config/                           # DBConnection.java, DatabaseInitializer.java
+│   ├── exception/                        # LibraryException, ValidationException, DuplicateRecordException, etc.
+│   ├── model/                            # BaseEntity, LibraryMember, User, StudentMember, Admin, Book, Borrowing, LibraryStats
+│   ├── dao/                              # GenericDAO<T>, UserDAO, BookDAO, BorrowingDAO, AdminDAO
+│   ├── service/                          # AuthService, BookService, BorrowingService, DashboardService, OverdueMonitorTask
+│   ├── filter/                           # AuthFilter (UTF-8, Role-based Admin/Student access control)
+│   ├── listener/                         # AppLifecycleListener (ServletContextListener for scheduler thread)
+│   ├── util/                             # PasswordUtil (BCrypt), DateUtil
+│   └── servlet/                          # Home, Auth, Dashboard, Catalog, BookDetails, Borrow, Return, MyLoans
+│       └── admin/                        # AdminDashboardServlet, AdminBookServlet, AdminBorrowingServlet, AdminUserServlet
+├── src/main/resources/
+│   └── db.properties.example             # Safe configuration template (db.properties is ignored via .gitignore)
+├── src/main/webapp/
+│   ├── assets/css/style.css              # Responsive modern academic design system
+│   ├── assets/js/main.js                 # Live AJAX search, safe dataset modals, demo fill, validation
+│   └── WEB-INF/views/                    # Secure JSP views (Public, Student & Admin)
+└── src/test/java/com/library/            # JUnit 5 Unit & Integration Tests (16 test methods)
 ```
+
+---
+
+## 🛠️ Technologies & Dependencies
+
+| Layer / Tool | Technology / Version | Purpose |
+| :--- | :--- | :--- |
+| **Language** | Java 17 LTS | OOP, Collections, Generics, Exception Handling, Concurrency |
+| **Web / MVC** | Jakarta Servlet 6.0 & JSP 3.1 / JSTL 3.0.1 | HTTP GET/POST routing, dynamic views, session management |
+| **App Server** | Apache Tomcat 10.1.60 | Jakarta EE 10 compatible servlet container |
+| **Database** | MySQL Server 8.0 (`mysql-connector-j:8.3.0`) + H2 (`2.2.224`) | Normalized RDBMS with FK constraints & JDBC `PreparedStatement` |
+| **Security** | `jBCrypt 0.4` | 12-round password salting & hashing + `AuthFilter` role guards |
+| **JSON** | `Gson 2.10.1` | Live catalog AJAX search & REST-style JSON responses |
+| **Testing** | JUnit Jupiter `5.10.2` & Mockito `5.11.0` | Automated unit and workflow integration suite |
+| **Build** | Maven Wrapper (`mvnw.cmd`) | Reproducible compilation, testing, and WAR packaging |
+
+---
+
+## 🗄️ Database Setup Instructions (MySQL 8.0)
+
+1. Execute the combined SQL setup script in **MySQL Workbench** or PowerShell:
+   ```powershell
+   & "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u root -p < "sql\library_management_complete.sql"
+   ```
+2. Copy `src/main/resources/db.properties.example` to `src/main/resources/db.properties` and enter your MySQL credentials (never commit `db.properties` to GitHub):
+   ```properties
+   db.url=jdbc:mysql://localhost:3306/library_management?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
+   db.username=root
+   db.password=YOUR_ACTUAL_MYSQL_PASSWORD
+   ```
+   *(Alternatively, provide environment variables `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`.)*
+
+---
+
+## 🚀 How to Build, Test & Run on Windows
+
+```powershell
+# 1. Run all JUnit 5 tests and package WAR
+.\mvnw.cmd clean test package
+
+# 2. Deploy target\library-management.war into Apache Tomcat 10.1 webapps\
+Copy-Item "target\library-management.war" "C:\path\to\apache-tomcat-10.1\webapps\"
+
+# 3. Start Tomcat server and browse:
+#    http://localhost:8080/library-management
+```
+
+### 🔑 Demo Login Accounts
+
+| Role | Username | Password |
+| :--- | :--- | :--- |
+| **Administrator** | `admin` | `Admin@123` |
+| **Student Member** | `john_doe` | `Student@123` |
+
+---
+
+## 📸 Actual Application Screenshots
+
+| Home Portal | Book Catalog & Live Search |
+| :---: | :---: |
+| ![Home Page](screenshots/01_home_page.png) | ![Catalog Page](screenshots/02_catalog_page.png) |
+
+| Student Dashboard (Due-Date Tracking) | Admin Control Center & Issue Queue |
+| :---: | :---: |
+| ![Student Dashboard](screenshots/06_student_dashboard.png) | ![Admin Dashboard](screenshots/08_admin_dashboard.png) |

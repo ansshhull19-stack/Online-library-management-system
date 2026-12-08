@@ -5,10 +5,10 @@
 <c:set var="pageName" value="admin_users" />
 <jsp:include page="../common/header.jsp" />
 
-<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+<div class="page-header">
     <div>
-        <h1 style="font-size: 2rem; font-weight: 800; color: #0f172a; margin-bottom: 0.25rem;">Student Directory</h1>
-        <p style="color: #64748b;">All registered student library member accounts (${studentCount} enrolled)</p>
+        <h1 class="page-title">Registered Students Directory</h1>
+        <p class="page-subtitle">Enrolled student library members and their current circulation activity (${studentCount} enrolled).</p>
     </div>
 </div>
 
@@ -16,12 +16,13 @@
     <table class="custom-table">
         <thead>
             <tr>
-                <th>Student ID</th>
+                <th>ID</th>
                 <th>Full Name</th>
                 <th>Username</th>
                 <th>Email Address</th>
                 <th>Phone</th>
-                <th>Role</th>
+                <th>Active Loans</th>
+                <th>Total Activity</th>
                 <th>Enrolled Date</th>
             </tr>
         </thead>
@@ -31,18 +32,23 @@
                     <c:forEach var="s" items="${students}">
                         <tr>
                             <td>#${s.userId}</td>
-                            <td><strong>${s.fullName}</strong></td>
-                            <td><code>${s.username}</code></td>
-                            <td>${s.email}</td>
-                            <td>${not empty s.phone ? s.phone : 'N/A'}</td>
-                            <td><span class="badge badge-primary">${s.role}</span></td>
+                            <td><strong><c:out value="${s.fullName}"/></strong></td>
+                            <td><code><c:out value="${s.username}"/></code></td>
+                            <td><c:out value="${s.email}"/></td>
+                            <td><c:out value="${not empty s.phone ? s.phone : 'N/A'}"/></td>
+                            <td>
+                                <span class="badge ${activeLoanCounts[s.userId] > 0 ? 'badge-primary' : 'badge-secondary'}">
+                                    ${activeLoanCounts[s.userId] != null ? activeLoanCounts[s.userId] : 0} active
+                                </span>
+                            </td>
+                            <td>${totalLoanCounts[s.userId] != null ? totalLoanCounts[s.userId] : 0} request(s)</td>
                             <td><fmt:formatDate value="${s.createdAt}" pattern="MMM dd, yyyy" /></td>
                         </tr>
                     </c:forEach>
                 </c:when>
                 <c:otherwise>
                     <tr>
-                        <td colspan="7" style="text-align: center; padding: 2.5rem; color: #94a3b8;">
+                        <td colspan="8" style="text-align: center; padding: 2.5rem; color: #64748b;">
                             No students registered yet.
                         </td>
                     </tr>
